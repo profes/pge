@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PGE – Porównanie taryf 2026</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, sans-serif;
+      background: #f4f6f9;
+      color: #222;
+      padding: 2rem 1rem;
+    }
+
+    header {
+      background: #003d82;
+      color: #fff;
+      padding: 1.25rem 2rem;
+      border-radius: 8px;
+      margin-bottom: 2rem;
+    }
+
+    header h1 { font-size: 1.5rem; font-weight: 700; }
+    header p  { font-size: 0.9rem; opacity: .8; margin-top: .25rem; }
+
+    .card {
+      background: #fff;
+      border-radius: 8px;
+      box-shadow: 0 1px 4px rgba(0,0,0,.1);
+      padding: 1.5rem;
+      margin-bottom: 1.5rem;
+    }
+
+    label { font-weight: 600; display: block; margin-bottom: .5rem; }
+
+    input[type="file"] {
+      display: block;
+      padding: .5rem;
+      border: 2px dashed #003d82;
+      border-radius: 6px;
+      background: #eef3fb;
+      cursor: pointer;
+      width: 100%;
+      max-width: 480px;
+    }
+
+    .error {
+      color: #c0392b;
+      background: #fdecea;
+      border: 1px solid #f5c6cb;
+      border-radius: 6px;
+      padding: .75rem 1rem;
+      margin-top: 1rem;
+      display: none;
+    }
+
+    #results { display: none; }
+
+    .summary-cards {
+      display: flex;
+      gap: 1rem;
+      flex-wrap: wrap;
+      margin-bottom: 1.5rem;
+    }
+
+    .summary-card {
+      flex: 1 1 160px;
+      background: #eef3fb;
+      border-radius: 8px;
+      padding: 1rem;
+      text-align: center;
+    }
+
+    .summary-card .value { font-size: 1.6rem; font-weight: 700; color: #003d82; }
+    .summary-card .label { font-size: .8rem; color: #555; margin-top: .25rem; }
+
+    .best { background: #e8f8f0; }
+    .best .value { color: #1a7a4a; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: .85rem;
+    }
+
+    th {
+      background: #003d82;
+      color: #fff;
+      padding: .6rem .8rem;
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    th:first-child { text-align: left; }
+
+    td {
+      padding: .5rem .8rem;
+      border-bottom: 1px solid #e5e9f0;
+      text-align: right;
+    }
+
+    td:first-child { text-align: left; font-weight: 600; }
+
+    tr:nth-child(even) td { background: #f8f9fc; }
+
+    .cheaper { color: #1a7a4a; font-weight: 700; }
+
+    tfoot td {
+      background: #eef3fb !important;
+      font-weight: 700;
+      border-top: 2px solid #003d82;
+    }
+
+    .tariff-info {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 1rem;
+    }
+
+    .tariff-box {
+      border: 1px solid #c8d5e8;
+      border-radius: 8px;
+      padding: 1rem;
+    }
+
+    .tariff-box h3 { color: #003d82; margin-bottom: .5rem; }
+    .tariff-box ul { list-style: none; font-size: .82rem; line-height: 1.7; }
+    .tariff-box li::before { content: "• "; color: #003d82; }
+
+    /* ── Heatmap ─────────────────────────────────────────────────────────── */
+    .heatmap-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .75rem;
+      align-items: center;
+      margin-bottom: 1.25rem;
+    }
+
+    .heatmap-controls select {
+      padding: .4rem .7rem;
+      border: 1px solid #c8d5e8;
+      border-radius: 6px;
+      font-size: .9rem;
+      background: #fff;
+    }
+
+    .heatmap-controls label { margin-bottom: 0; font-weight: 600; }
+
+    .heatmap-scroll { overflow-x: auto; }
+
+    .heatmap-wrap {
+      display: grid;
+      grid-template-columns: 3.2rem repeat(var(--days), minmax(14px, 1fr));
+      gap: 0;
+      min-width: 400px;
+    }
+
+    .hm-corner { }
+
+    /* Month name label spanning N day columns */
+    .hm-month-label {
+      text-align: center;
+      font-size: .72rem;
+      font-weight: 700;
+      color: #003d82;
+      background: #eef3fb;
+      padding: 3px 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      border-right: 2px solid #fff;
+      border-bottom: 1px solid #c8d5e8;
+    }
+
+    /* Day-of-week + date label — rotated for readability */
+    .hm-day-label {
+      height: 64px;
+      position: relative;
+      overflow: visible;
+    }
+
+    .hm-day-label-inner {
+      position: absolute;
+      bottom: 8px;
+      left: 50%;
+      transform-origin: bottom center;
+      transform: translateX(-50%) rotate(-55deg);
+      font-size: .68rem;
+      color: #444;
+      white-space: nowrap;
+      line-height: 1;
+    }
+
+    .hm-day-label-inner.is-monday { color: #003d82; font-weight: 700; }
+    .hm-day-label-inner.is-weekend { color: #888; }
+    .hm-day-label-inner.is-first { color: #003d82; font-weight: 700; }
+
+    .hm-hour-label {
+      font-size: .7rem;
+      color: #666;
+      text-align: right;
+      padding-right: 5px;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      height: 20px;
+    }
+
+    .hm-cell {
+      height: 20px;
+      background: #f0f0f0;
+      position: relative;
+      cursor: default;
+      margin: 1px 0;
+    }
+
+    /* Week divider: left border on Monday columns */
+    .hm-cell.week-start { border-left: 2px solid rgba(100,100,100,0.35); }
+    /* Month divider: stronger left border on 1st of month */
+    .hm-cell.month-start { border-left: 2px solid rgba(0,61,130,0.55); }
+
+    .hm-cell:hover::after {
+      content: attr(data-tip);
+      position: absolute;
+      bottom: calc(100% + 4px);
+      left: 50%;
+      transform: translateX(-50%);
+      background: #222;
+      color: #fff;
+      font-size: .72rem;
+      padding: 3px 7px;
+      border-radius: 4px;
+      white-space: nowrap;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    .hm-legend {
+      display: flex;
+      align-items: center;
+      gap: .5rem;
+      margin-top: 1rem;
+      font-size: .8rem;
+      color: #555;
+      flex-wrap: wrap;
+    }
+
+    .hm-legend-bar {
+      width: 120px;
+      height: 14px;
+      border-radius: 4px;
+      border: 1px solid #ddd;
+    }
+
+    .hm-legend-consume {
+      background: linear-gradient(to right, #fff, #ffca00, #e65000, #b40000);
+    }
+
+    .hm-legend-produce {
+      background: linear-gradient(to right, #fff, #7ee89a, #1a7a2e);
+    }
+
+    @media (max-width: 600px) {
+      table { display: block; overflow-x: auto; }
+      .heatmap-wrap { min-width: 400px; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>⚡ PGE – Porównanie taryf elektrycznych 2026</h1>
+  <p>Wgraj plik CSV z danymi zużycia i sprawdź, która taryfa jest najtańsza.</p>
+</header>
+
+<div class="card">
+  <label for="csvFile">Plik CSV z danymi zużycia</label>
+  <input type="file" id="csvFile" accept=".csv,text/csv" />
+  <div class="error" id="errorMsg"></div>
+</div>
+
+<div class="card">
+  <div class="tariff-info">
+    <div class="tariff-box">
+      <h3>G11 – całodobowa</h3>
+      <ul>
+        <li>Godziny: 00:00–24:00</li>
+        <li>Energia: 0,6189 PLN/kWh</li>
+        <li>Sieciowy: 0,4267 PLN/kWh</li>
+        <li>Łącznie: 1,0456 PLN/kWh</li>
+      </ul>
+    </div>
+    <div class="tariff-box">
+      <h3>G12 – dzienna/nocna</h3>
+      <ul>
+        <li>Dzienna: 06–13, 15–22</li>
+        <li>Nocna: 13–15, 22–06</li>
+        <li>Energia dzienna: 0,7018 PLN/kWh</li>
+        <li>Energia nocna: 0,4635 PLN/kWh</li>
+        <li>Sieciowy dzienny: 0,4937 PLN/kWh</li>
+        <li>Sieciowy nocny: 0,0941 PLN/kWh</li>
+      </ul>
+    </div>
+    <div class="tariff-box">
+      <h3>G12w – dzienna/nocna (weekendy)</h3>
+      <ul>
+        <li>Dzienna: 06–13, 15–22 (pn–pt, bez świąt)</li>
+        <li>Nocna: 13–15, 22–06 oraz sb, nd, święta</li>
+        <li>Energia dzienna: 0,7221 PLN/kWh</li>
+        <li>Energia nocna: 0,5271 PLN/kWh</li>
+        <li>Sieciowy dzienny: 0,5259 PLN/kWh</li>
+        <li>Sieciowy nocny: 0,1039 PLN/kWh</li>
+      </ul>
+    </div>
+  </div>
+  <p style="margin-top:1rem;font-size:.8rem;color:#666;">
+    Źródła cen:
+    <a href="https://pgedystrybucja.pl/uslugi-dystrybucyjne/taryfa-i-cenniki/aktualne-stawki" target="_blank" rel="noopener" style="color:#003d82;">PGE Dystrybucja – aktualne stawki</a>
+    &nbsp;·&nbsp;
+    <a href="https://www.gkpge.pl/dla-domu/oferta/oferta-taryfowa" target="_blank" rel="noopener" style="color:#003d82;">GK PGE – oferta taryfowa</a>
+  </p>
+</div>
+
+<div id="results">
+  <div class="card">
+    <h2 style="margin-bottom:1rem;">Podsumowanie</h2>
+    <div class="summary-cards" id="summaryCards"></div>
+  </div>
+  <div class="card">
+    <h2 style="margin-bottom:1rem;">Szczegóły według licznika</h2>
+    <table id="resultsTable">
+      <thead>
+        <tr>
+          <th>KodPP</th>
+          <th>Zużycie [kWh]</th>
+          <th>G11 [PLN]</th>
+          <th>G12 [PLN]</th>
+          <th>G12w [PLN]</th>
+          <th>Najtańsza</th>
+        </tr>
+      </thead>
+      <tbody id="tableBody"></tbody>
+      <tfoot id="tableFoot"></tfoot>
+    </table>
+  </div>
+
+  <div class="card" id="heatmapCard">
+    <h2 style="margin-bottom:1rem;">🌡️ Heatmapa zużycia</h2>
+    <div class="heatmap-controls">
+      <label for="hmMeter">Licznik:</label>
+      <select id="hmMeter"></select>
+      <label for="hmMonth">Miesiąc:</label>
+      <select id="hmMonth">
+        <option value="all">Cały rok</option>
+        <option value="1">Styczeń</option>
+        <option value="2">Luty</option>
+        <option value="3">Marzec</option>
+        <option value="4">Kwiecień</option>
+        <option value="5">Maj</option>
+        <option value="6">Czerwiec</option>
+        <option value="7">Lipiec</option>
+        <option value="8">Sierpień</option>
+        <option value="9">Wrzesień</option>
+        <option value="10">Październik</option>
+        <option value="11">Listopad</option>
+        <option value="12">Grudzień</option>
+      </select>
+    </div>
+    <div class="heatmap-scroll">
+      <div class="heatmap-wrap" id="heatmapGrid"></div>
+    </div>
+    <div class="hm-legend">
+      <span>pobór:</span>
+      <span style="font-size:.75rem;color:#999">0</span>
+      <div class="hm-legend-bar hm-legend-consume"></div>
+      <span id="hmLegendMax" style="font-size:.8rem"></span>
+      <span style="margin-left:.75rem">produkcja:</span>
+      <span style="font-size:.75rem;color:#999">0</span>
+      <div class="hm-legend-bar hm-legend-produce"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── Tariff rates ─────────────────────────────────────────────────────────────
+const TARIFFS = {
+  G11: {
+    allDay: { energy: 0.6189, grid: 0.4267 }
+  },
+  G12: {
+    day:   { energy: 0.7018, grid: 0.4937 },
+    night: { energy: 0.4635, grid: 0.0941 }
+  },
+  G12w: {
+    day:   { energy: 0.7221, grid: 0.5259 },
+    night: { energy: 0.5271, grid: 0.1039 }
+  }
+};
+
+// ─── Polish public holidays per year ─────────────────────────────────────────
+const HOLIDAYS = {
+  2024: new Set([
+    '20240101','20240106',
+    '20240331','20240401', // Wielkanoc + Poniedziałek Wielkanocny
+    '20240501','20240503',
+    '20240519',           // Zielone Świątki
+    '20240530',           // Boże Ciało
+    '20240815',
+    '20241101','20241111',
+    '20241225','20241226'
+  ]),
+  2025: new Set([
+    '20250101','20250106',
+    '20250420','20250421',
+    '20250501','20250503',
+    '20250608','20250619',
+    '20250815',
+    '20251101','20251111',
+    '20251224','20251225','20251226'
+  ]),
+  2026: new Set([
+    '20260101','20260106',
+    '20260405','20260406', // Wielkanoc + Poniedziałek Wielkanocny
+    '20260501','20260503',
+    '20260524',           // Zielone Świątki
+    '20260604',           // Boże Ciało
+    '20260815',
+    '20261101','20261111',
+    '20261224','20261225','20261226'
+  ])
+};
+
+function isHoliday(dateStr) {
+  // dateStr format: YYYYMMDD
+  const year = parseInt(dateStr.slice(0, 4), 10);
+  const set = HOLIDAYS[year];
+  return set ? set.has(dateStr) : false;
+}
+
+function getDayOfWeek(dateStr) {
+  // YYYYMMDD -> Date
+  const y = parseInt(dateStr.slice(0,4), 10);
+  const m = parseInt(dateStr.slice(4,6), 10) - 1;
+  const d = parseInt(dateStr.slice(6,8), 10);
+  return new Date(y, m, d).getDay(); // 0=Sun, 6=Sat
+}
+
+// H01 = hour ending at 01:00, i.e. 00:00–01:00 → slot index 0
+// H06 = 05:00–06:00 → slot index 5
+// isDay for G12/G12w: 06:00-13:00 means H07..H13, 15:00-22:00 means H16..H22
+function isDaySlot(hourSlot) {
+  // hourSlot: 1-based (H01=1 .. H24=24)
+  // Day: 06:00-13:00 → hours 7..13 (H07..H13)
+  //      15:00-22:00 → hours 16..22 (H16..H22)
+  return (hourSlot >= 7 && hourSlot <= 13) || (hourSlot >= 16 && hourSlot <= 22);
+}
+
+function parseConsumption(raw) {
+  if (!raw || raw.trim() === '') return 0;
+  // Polish decimal comma: ,370 → 0.370  or  -2,210 → -2.210
+  const s = raw.trim().replace(',', '.');
+  const v = parseFloat(s);
+  return isNaN(v) ? 0 : v;
+}
+
+function calcCostG11(kwh) {
+  if (kwh <= 0) return 0;
+  return kwh * (TARIFFS.G11.allDay.energy + TARIFFS.G11.allDay.grid);
+}
+
+function calcCostG12(kwh, hourSlot) {
+  if (kwh <= 0) return 0;
+  const rates = isDaySlot(hourSlot) ? TARIFFS.G12.day : TARIFFS.G12.night;
+  return kwh * (rates.energy + rates.grid);
+}
+
+function calcCostG12w(kwh, hourSlot, dateStr) {
+  if (kwh <= 0) return 0;
+  const dow = getDayOfWeek(dateStr);
+  const isWeekend = (dow === 0 || dow === 6);
+  const isHol = isHoliday(dateStr);
+  // Night all day on weekends/holidays, otherwise check slot
+  const isNight = isWeekend || isHol || !isDaySlot(hourSlot);
+  const rates = isNight ? TARIFFS.G12w.night : TARIFFS.G12w.day;
+  return kwh * (rates.energy + rates.grid);
+}
+
+// ─── CSV parser ───────────────────────────────────────────────────────────────
+function parseCSV(text) {
+  const lines = text.split(/\r?\n/).filter(l => l.trim() !== '');
+  if (lines.length < 2) throw new Error('Plik CSV jest pusty lub nieprawidłowy.');
+
+  const header = lines[0].split(';').map(h => h.trim());
+  const kodIdx  = header.indexOf('KodPP');
+  const dateIdx = header.indexOf('DataOdczytu');
+  const dirIdx  = header.indexOf('Kierunek');
+
+  if (kodIdx === -1 || dateIdx === -1 || dirIdx === -1)
+    throw new Error('Brak wymaganych kolumn: KodPP, DataOdczytu, Kierunek.');
+
+  // Map H01..H24 column indices
+  const hourIdx = [];
+  for (let h = 1; h <= 24; h++) {
+    const key = 'H' + String(h).padStart(2, '0');
+    hourIdx.push(header.indexOf(key));
+  }
+
+  const meters = {}; // KodPP -> { totalKwh, g11, g12, g12w, days: { YYYYMMDD: [h0..h23] } }
+
+  for (let i = 1; i < lines.length; i++) {
+    const cols = lines[i].split(';');
+    const dir  = cols[dirIdx] ? cols[dirIdx].trim() : '';
+    if (dir !== 'En. Czynna zbilansowana') continue;
+
+    const kod  = cols[kodIdx]  ? cols[kodIdx].trim()  : '?';
+    const date = cols[dateIdx] ? cols[dateIdx].trim()  : '';
+
+    if (!meters[kod]) meters[kod] = { totalKwh: 0, g11: 0, g12: 0, g12w: 0, days: {} };
+
+    const hours = [];
+    for (let h = 0; h < 24; h++) {
+      const idx = hourIdx[h];
+      const raw = idx !== -1 ? cols[idx] : '';
+      const kwh = parseConsumption(raw);
+      const slot = h + 1; // 1-based H01..H24
+      hours.push(kwh);
+
+      if (kwh > 0) meters[kod].totalKwh += kwh;
+      meters[kod].g11  += calcCostG11(kwh);
+      meters[kod].g12  += calcCostG12(kwh, slot);
+      meters[kod].g12w += calcCostG12w(kwh, slot, date);
+    }
+    meters[kod].days[date] = hours;
+  }
+
+  return meters;
+}
+
+// ─── Global state ─────────────────────────────────────────────────────────────
+let _metersData = null;
+
+// ─── Render results ───────────────────────────────────────────────────────────
+function fmt(n) {
+  return n.toFixed(2).replace('.', ',');
+}
+
+function fmtKwh(n) {
+  return n.toFixed(3).replace('.', ',');
+}
+
+function renderResults(meters) {
+  const tbody = document.getElementById('tableBody');
+  const tfoot = document.getElementById('tableFoot');
+  const summaryCards = document.getElementById('summaryCards');
+
+  tbody.innerHTML = '';
+  tfoot.innerHTML = '';
+  summaryCards.innerHTML = '';
+
+  const keys = Object.keys(meters);
+  if (keys.length === 0) {
+    showError('Nie znaleziono żadnych danych z kierunkiem "En. Czynna zbilansowana".');
+    return;
+  }
+
+  let totKwh = 0, totG11 = 0, totG12 = 0, totG12w = 0;
+
+  keys.forEach(kod => {
+    const m = meters[kod];
+    totKwh  += m.totalKwh;
+    totG11  += m.g11;
+    totG12  += m.g12;
+    totG12w += m.g12w;
+
+    const best = Math.min(m.g11, m.g12, m.g12w);
+    const bestName = m.g11 === best ? 'G11' : m.g12 === best ? 'G12' : 'G12w';
+
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${escHtml(kod)}</td>
+      <td>${fmtKwh(m.totalKwh)}</td>
+      <td class="${m.g11 === best ? 'cheaper' : ''}">${fmt(m.g11)}</td>
+      <td class="${m.g12 === best ? 'cheaper' : ''}">${fmt(m.g12)}</td>
+      <td class="${m.g12w === best ? 'cheaper' : ''}">${fmt(m.g12w)}</td>
+      <td>${bestName}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  // Footer totals
+  const bestTot = Math.min(totG11, totG12, totG12w);
+  tfoot.innerHTML = `
+    <tr>
+      <td>SUMA (${keys.length} licznik${keys.length === 1 ? '' : keys.length < 5 ? 'i' : 'ów'})</td>
+      <td>${fmtKwh(totKwh)}</td>
+      <td class="${totG11 === bestTot ? 'cheaper' : ''}">${fmt(totG11)}</td>
+      <td class="${totG12 === bestTot ? 'cheaper' : ''}">${fmt(totG12)}</td>
+      <td class="${totG12w === bestTot ? 'cheaper' : ''}">${fmt(totG12w)}</td>
+      <td></td>
+    </tr>
+  `;
+
+  // Summary cards
+  const bestName = totG11 === bestTot ? 'G11' : totG12 === bestTot ? 'G12' : 'G12w';
+  const savings = Math.max(totG11, totG12, totG12w) - bestTot;
+
+  summaryCards.innerHTML = `
+    <div class="summary-card">
+      <div class="value">${keys.length}</div>
+      <div class="label">Liczba liczników</div>
+    </div>
+    <div class="summary-card">
+      <div class="value">${fmtKwh(totKwh)}</div>
+      <div class="label">Łączne zużycie [kWh]</div>
+    </div>
+    <div class="summary-card">
+      <div class="value">${fmt(totG11)}</div>
+      <div class="label">Koszt G11 [PLN]</div>
+    </div>
+    <div class="summary-card">
+      <div class="value">${fmt(totG12)}</div>
+      <div class="label">Koszt G12 [PLN]</div>
+    </div>
+    <div class="summary-card">
+      <div class="value">${fmt(totG12w)}</div>
+      <div class="label">Koszt G12w [PLN]</div>
+    </div>
+    <div class="summary-card best">
+      <div class="value">${bestName}</div>
+      <div class="label">Najtańsza taryfa (oszczędność ${fmt(savings)} PLN)</div>
+    </div>
+  `;
+
+  document.getElementById('results').style.display = 'block';
+  _metersData = meters;
+  initHeatmap(meters);
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function showError(msg) {
+  const el = document.getElementById('errorMsg');
+  el.textContent = msg;
+  el.style.display = 'block';
+}
+
+function clearError() {
+  const el = document.getElementById('errorMsg');
+  el.textContent = '';
+  el.style.display = 'none';
+}
+
+// ─── Heatmap ──────────────────────────────────────────────────────────────────
+const MONTH_NAMES = ['','Styczeń','Luty','Marzec','Kwiecień','Maj','Czerwiec',
+  'Lipiec','Sierpień','Wrzesień','Październik','Listopad','Grudzień'];
+
+const DAY_ABBR = ['Nd','Pn','Wt','Śr','Cz','Pt','Sb'];
+
+function initHeatmap(meters) {
+  const sel = document.getElementById('hmMeter');
+  sel.innerHTML = '';
+  Object.keys(meters).forEach(kod => {
+    const opt = document.createElement('option');
+    opt.value = kod;
+    opt.textContent = kod;
+    sel.appendChild(opt);
+  });
+  sel.addEventListener('change', redrawHeatmap);
+  document.getElementById('hmMonth').addEventListener('change', redrawHeatmap);
+  redrawHeatmap();
+}
+
+function redrawHeatmap() {
+  if (!_metersData) return;
+  const kod   = document.getElementById('hmMeter').value;
+  const month = document.getElementById('hmMonth').value;
+  const meter = _metersData[kod];
+  if (!meter) return;
+
+  let dates = Object.keys(meter.days).sort();
+  if (month !== 'all') {
+    const mm = String(month).padStart(2, '0');
+    dates = dates.filter(d => d.slice(4, 6) === mm);
+  }
+
+  const grid = document.getElementById('heatmapGrid');
+  grid.innerHTML = '';
+
+  if (dates.length === 0) {
+    grid.textContent = 'Brak danych dla wybranego okresu.';
+    return;
+  }
+
+  // Find separate max for consumption and production
+  let maxConsume = 0, maxProduce = 0;
+  dates.forEach(d => {
+    meter.days[d].forEach(v => {
+      if (v > maxConsume) maxConsume = v;
+      if (v < 0 && -v > maxProduce) maxProduce = -v;
+    });
+  });
+  if (maxConsume === 0) maxConsume = 1;
+  if (maxProduce === 0) maxProduce = 1;
+
+  grid.style.setProperty('--days', dates.length);
+
+  // Pre-compute per-date metadata
+  const meta = dates.map(d => {
+    const y = parseInt(d.slice(0,4),10);
+    const mo = parseInt(d.slice(4,6),10);
+    const dy = parseInt(d.slice(6,8),10);
+    const dow = new Date(y, mo-1, dy).getDay(); // 0=Sun,1=Mon..6=Sat
+    return { d, y, mo, dy, dow };
+  });
+
+  // ── Row 1: Month labels (spanning) ──────────────────────────────────────
+  const monthCorner = document.createElement('div');
+  grid.appendChild(monthCorner);
+
+  // Group consecutive dates by month and emit a spanning cell per group
+  let i = 0;
+  while (i < meta.length) {
+    const curMo = meta[i].mo;
+    let span = 0;
+    while (i + span < meta.length && meta[i + span].mo === curMo) span++;
+
+    // Compute monthly totals for this month group
+    let moConsume = 0, moProduce = 0;
+    for (let j = i; j < i + span; j++) {
+      meter.days[meta[j].d].forEach(v => {
+        if (v > 0) moConsume += v;
+        else if (v < 0) moProduce += -v;
+      });
+    }
+
+    const lbl = document.createElement('div');
+    lbl.className = 'hm-month-label';
+    lbl.style.gridColumn = `span ${span}`;
+
+    // In single-month view show totals next to month name
+    if (month !== 'all') {
+      let detail = `pobór: ${fmtKwh(moConsume)} kWh`;
+      if (moProduce > 0) detail += `  |  produkcja: ${fmtKwh(moProduce)} kWh`;
+      lbl.textContent = `${MONTH_NAMES[curMo]}  –  ${detail}`;
+    } else {
+      let detail = `${fmtKwh(moConsume)} kWh`;
+      if (moProduce > 0) detail += ` / -${fmtKwh(moProduce)}`;
+      lbl.textContent = `${MONTH_NAMES[curMo]}  ${detail}`;
+    }
+    lbl.title = `${MONTH_NAMES[curMo]} – pobór: ${fmtKwh(moConsume)} kWh${moProduce > 0 ? ' | produkcja: ' + fmtKwh(moProduce) + ' kWh' : ''}`;
+    grid.appendChild(lbl);
+    i += span;
+  }
+
+  // ── Row 2: Day labels (rotated) ──────────────────────────────────────────
+  const dayCorner = document.createElement('div');
+  grid.appendChild(dayCorner);
+
+  meta.forEach(({ d, mo, dy, dow }) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'hm-day-label';
+
+    const inner = document.createElement('div');
+    inner.className = 'hm-day-label-inner';
+    if (dy === 1) inner.classList.add('is-first');
+    else if (dow === 1) inner.classList.add('is-monday');
+    else if (dow === 0 || dow === 6) inner.classList.add('is-weekend');
+
+    inner.textContent = `${DAY_ABBR[dow]} ${dy}`;
+    inner.title = `${dy}.${String(mo).padStart(2,'0')} (${DAY_ABBR[dow]})`;
+    wrap.appendChild(inner);
+    grid.appendChild(wrap);
+  });
+
+  // ── Rows 3-26: Hour rows ─────────────────────────────────────────────────
+  for (let h = 0; h < 24; h++) {
+    const hlbl = document.createElement('div');
+    hlbl.className = 'hm-hour-label';
+    hlbl.textContent = String(h).padStart(2,'0') + ':00';
+    grid.appendChild(hlbl);
+
+    meta.forEach(({ d, mo, dy, dow }) => {
+      const kwh = meter.days[d][h];
+      const cell = document.createElement('div');
+      cell.className = 'hm-cell';
+
+      // Dividers
+      if (dy === 1)   cell.classList.add('month-start');
+      else if (dow === 1) cell.classList.add('week-start');
+
+      if (kwh > 0) {
+        const t = Math.min(kwh / maxConsume, 1);
+        let r, g, b;
+        if (t < 0.5) {
+          const s = t / 0.5;
+          r = 255; g = Math.round(255 - s * 55); b = Math.round(255 - s * 255);
+        } else {
+          const s = (t - 0.5) / 0.5;
+          r = Math.round(255 - s * 75); g = Math.round(200 - s * 200); b = 0;
+        }
+        cell.style.background = `rgb(${r},${g},${b})`;
+      } else if (kwh < 0) {
+        const t = Math.min(-kwh / maxProduce, 1);
+        const r = Math.round(255 - t * 229);
+        const g = Math.round(255 - t * 133);
+        const b = Math.round(255 - t * 209);
+        cell.style.background = `rgb(${r},${g},${b})`;
+      }
+
+      const moStr = String(mo).padStart(2,'0');
+      const label = kwh < 0
+        ? `${fmtKwh(-kwh)} kWh produkcji`
+        : `${fmtKwh(kwh)} kWh poboru`;
+      cell.setAttribute('data-tip',
+        `${String(dy).padStart(2,'0')}.${moStr} ${String(h).padStart(2,'0')}:00 – ${label}`);
+      grid.appendChild(cell);
+    });
+  }
+
+  document.getElementById('hmLegendMax').textContent = fmtKwh(maxConsume) + ' kWh';
+}
+
+// ─── File input handler ───────────────────────────────────────────────────────
+document.getElementById('csvFile').addEventListener('change', function () {
+  clearError();
+  document.getElementById('results').style.display = 'none';
+  _metersData = null;
+  // Detach old heatmap listeners by cloning controls
+  ['hmMeter','hmMonth'].forEach(id => {
+    const el = document.getElementById(id);
+    const clone = el.cloneNode(true);
+    el.parentNode.replaceChild(clone, el);
+  });
+
+  const file = this.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = function (e) {
+    try {
+      const meters = parseCSV(e.target.result);
+      renderResults(meters);
+    } catch (err) {
+      showError('Błąd przetwarzania pliku: ' + err.message);
+    }
+  };
+  reader.onerror = function () {
+    showError('Nie udało się odczytać pliku.');
+  };
+  reader.readAsText(file, 'UTF-8');
+});
+</script>
+</body>
+</html>
